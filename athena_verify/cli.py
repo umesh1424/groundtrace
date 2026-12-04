@@ -7,7 +7,14 @@ import json
 import sys
 from pathlib import Path
 
-from athena_verify import verify
+from pydantic import ValidationError
+
+from athena_verify import (
+    ClaimSentenceScore,
+    ClaimVerificationConfig,
+    EvidenceRetrievalConfig,
+    verify,
+)
 from athena_verify.models import VerificationResult
 
 
@@ -38,6 +45,8 @@ def print_table(result: VerificationResult) -> None:
     print("=" * 100)
     print(f"Overall Trust Score: {format_trust_score(result.trust_score)}")
     print(f"Status: {'✓ PASSED' if result.verification_passed else '✗ FAILED'}")
+    if decision := result.metadata.get("answer_risk"):
+        print(f"Selective outcome: {decision['outcome']}  Risk: {decision['probability']:.3f}")
     print("=" * 100)
     print()
 
@@ -55,6 +64,10 @@ def print_table(result: VerificationResult) -> None:
         text = sentence.text[:67] + "..." if len(sentence.text) > 70 else sentence.text
 
         print(f"{idx:<3} {trust:<8} {status:<12} {text:<70}")
+        if isinstance(sentence, ClaimSentenceScore):
+            for claim in sentence.claims:
+                conflict = " (conflicting evidence)" if claim.conflict else ""
+                print(f"    {claim.status}{conflict}  {claim.proposition}")
 
     print("-" * 100)
     print()
@@ -98,6 +111,16 @@ def main() -> None:
         action="store_true",
         help="Output as JSON (machine-readable)",
     )
+    verify_parser.add_argument("--atomic-claims", action="store_true", help="Verify atomic claims")
+    verify_parser.add_argument(
+        "--evidence-retrieval", choices=("bm25", "dense", "hybrid"),
+        help="Enable ranked evidence for atomic claims",
+    )
+    verify_parser.add_argument("--claim-config", type=Path, help="Load an opt-in claim config JSON")
+    verify_parser.add_argument(
+        "--nli-model", default="cross-encoder/nli-deberta-v3-base",
+        help="Override the NLI checkpoint or cached model path",
+    )
 
     args = parser.parse_args()
 
@@ -126,10 +149,28 @@ def main() -> None:
         context = [context_text]
 
     # Run verification
+    config = None
+    if args.claim_config:
+        if args.evidence_retrieval or args.atomic_claims:
+            parser.error("--claim-config already specifies claim mode and retrieval")
+        try:
+            config = ClaimVerificationConfig.model_validate_json(
+                args.claim_config.read_text(encoding="utf-8")
+            )
+        except (OSError, ValidationError) as error:
+            parser.error(str(error))
+    elif args.evidence_retrieval:
+        config = ClaimVerificationConfig(
+            retrieval=EvidenceRetrievalConfig(method=args.evidence_retrieval)
+        )
+    elif args.atomic_claims:
+        config = ClaimVerificationConfig()
     result = verify(
         question=args.question,
         answer=args.answer,
         context=context,
+        claim_config=config,
+        nli_model=args.nli_model,
     )
 
     # Output

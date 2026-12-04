@@ -28,12 +28,17 @@ from athena_verify.core import (
 from athena_verify.llm_judge import LLMClient
 from athena_verify.models import (
     Chunk,
+    ClaimScore,
+    ClaimSentenceScore,
+    ClaimVerificationConfig,
+    EvidenceRetrievalConfig,
     SentenceScore,
     StepResult,
     StreamingResult,
     SupportingSpan,
     VerificationResult,
 )
+from athena_verify.risk import AnswerRisk, AnswerRiskConfig, ClaimImportance, ScoreCalibration
 
 __all__ = [
     "verify",
@@ -49,7 +54,15 @@ __all__ = [
     "SentenceScore",
     "SupportingSpan",
     "Chunk",
+    "ClaimScore",
+    "ClaimSentenceScore",
+    "ClaimVerificationConfig",
+    "EvidenceRetrievalConfig",
+    "AnswerRisk",
+    "AnswerRiskConfig",
+    "ClaimImportance",
+    "ScoreCalibration",
     "LLMClient",
 ]
 
-__version__ = "0.1.0"
+__version__ = "0.1.0a0"

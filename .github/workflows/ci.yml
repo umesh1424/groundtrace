@@ -38,6 +38,8 @@ jobs:
         with:
           name: coverage-report
           path: .coverage
+          include-hidden-files: true
+          if-no-files-found: error
 
   benchmark-smoke:
     runs-on: ubuntu-latest
@@ -52,9 +54,24 @@ jobs:
       - name: Install with NLI
         run: pip install -e ".[dev,nli]"
 
-      - name: Smoke test benchmark scripts
+      - name: Validate benchmark fixtures and CLI failure behavior
+        run: python -m pytest tests/test_benchmarks.py -q
+
+  distribution:
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build and validate distributions
         run: |
-          python -c "from benchmarks.run_ragtruth import load_ragtruth, compute_ece; print('RAGTruth runner imports OK')"
-          python -c "from benchmarks.run_halueval import load_halueval, compute_ece; print('HaluEval runner imports OK')"
-          python -c "from benchmarks.run_factscore import load_factscore, compute_ece; print('FActScore runner imports OK')"
-          python -c "from benchmarks.run_baselines import load_dataset; print('Baselines runner imports OK')"
+          python -m pip install build twine
+          python -m build
+          python -m twine check --strict dist/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: alpha-distribution
+          path: dist/
+          if-no-files-found: error

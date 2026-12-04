@@ -9,7 +9,7 @@ from collections.abc import Callable
 from typing import Any
 
 from athena_verify.core import verify_step
-from athena_verify.models import StepResult
+from athena_verify.models import ClaimVerificationConfig, StepResult
 
 
 def make_verify_node(
@@ -19,6 +19,8 @@ def make_verify_node(
     nli_model: str = "cross-encoder/nli-deberta-v3-base",
     result_key: str = "verify_result",
     halt_key: str = "halt",
+    *,
+    claim_config: ClaimVerificationConfig | None = None,
 ) -> Callable[[dict[str, Any]], dict[str, Any]]:
     """Return a LangGraph node that verifies a claim against evidence.
 
@@ -52,6 +54,7 @@ def make_verify_node(
             evidence=state[evidence_key],
             threshold=threshold,
             nli_model=nli_model,
+            claim_config=claim_config,
         )
         return {**state, result_key: result, halt_key: not result.passed}
 

@@ -4,74 +4,50 @@ on:
   workflow_dispatch:
     inputs:
       benchmark:
-        description: "Which benchmark to run"
+        description: QA benchmark to run
         required: true
-        default: "all"
+        default: all
         type: choice
-        options:
-          - all
-          - ragtruth
-          - halueval
-          - factscore
-      limit:
-        description: "Max examples (0 = all)"
-        required: false
-        default: "0"
+        options: [all, ragtruth, halueval]
+      halueval_limit:
+        description: Maximum HaluEval QA pairs (0 = all)
+        type: number
+        default: 250
+      ragtruth_limit:
+        description: Maximum RAGTruth QA sources (0 = all)
+        type: number
+        default: 12
 
 jobs:
   run-benchmark:
     runs-on: ubuntu-latest
     timeout-minutes: 120
-
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-
-      - name: Install athena-verify with NLI
-        run: pip install -e ".[nli]"
-
-      - name: Run RAGTruth benchmark
-        if: inputs.benchmark == 'all' || inputs.benchmark == 'ragtruth'
+      - name: Install CPU runtime and benchmark dependencies
         run: |
-          LIMIT_ARG=""
-          if [ "${{ inputs.limit }}" != "0" ]; then
-            LIMIT_ARG="--limit ${{ inputs.limit }}"
-          fi
-          python benchmarks/run_ragtruth.py \
-            --data-dir ./data/ragtruth \
-            --output benchmarks/results/ragtruth.json \
-            $LIMIT_ARG || echo "RAGTruth data not available"
-
-      - name: Run HaluEval benchmark
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -e . sentencepiece protobuf
+      - name: Run HaluEval
         if: inputs.benchmark == 'all' || inputs.benchmark == 'halueval'
+        env:
+          BENCHMARK_LIMIT: ${{ inputs.halueval_limit }}
         run: |
-          LIMIT_ARG=""
-          if [ "${{ inputs.limit }}" != "0" ]; then
-            LIMIT_ARG="--limit ${{ inputs.limit }}"
-          fi
-          python benchmarks/run_halueval.py \
-            --data-dir ./data/halueval \
-            --output benchmarks/results/halueval.json \
-            $LIMIT_ARG || echo "HaluEval data not available"
-
-      - name: Run FActScore benchmark
-        if: inputs.benchmark == 'all' || inputs.benchmark == 'factscore'
+          git clone https://github.com/RUCAIBox/HaluEval.git data/halueval
+          git -C data/halueval checkout --detach b7253db3cdaa0ab2c382f92b26b390109174f77e
+          python -m benchmarks.run_halueval --data-dir data/halueval --limit "$BENCHMARK_LIMIT" --output benchmarks/results/halueval.json
+      - name: Run RAGTruth
+        if: inputs.benchmark == 'all' || inputs.benchmark == 'ragtruth'
+        env:
+          BENCHMARK_LIMIT: ${{ inputs.ragtruth_limit }}
         run: |
-          LIMIT_ARG=""
-          if [ "${{ inputs.limit }}" != "0" ]; then
-            LIMIT_ARG="--limit ${{ inputs.limit }}"
-          fi
-          python benchmarks/run_factscore.py \
-            --data-dir ./data/factscore \
-            --output benchmarks/results/factscore.json \
-            $LIMIT_ARG || echo "FActScore data not available"
-
-      - name: Upload results
-        uses: actions/upload-artifact@v4
-        if: always()
+          git clone https://github.com/ParticleMedia/RAGTruth.git data/ragtruth
+          git -C data/ragtruth checkout --detach c103204b9ce28d6bbad859304bf30de72b8ed8fe
+          python -m benchmarks.run_ragtruth --data-dir data/ragtruth --limit "$BENCHMARK_LIMIT" --output benchmarks/results/ragtruth.json
+      - uses: actions/upload-artifact@v4
         with:
-          name: benchmark-results
           path: benchmarks/results/
+          if-no-files-found: error

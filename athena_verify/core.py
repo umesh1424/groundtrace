@@ -16,6 +16,7 @@ from typing import Any
 
 import structlog
 
+from athena_verify.atomic import claim_result, verify_claims
 from athena_verify.calibration import (
     apply_grounding_rescue,
     classify_support,
@@ -26,6 +27,8 @@ from athena_verify.claims import is_checkworthy
 from athena_verify.llm_judge import LLMClient, batch_generate_revisions, batch_judge_sentences
 from athena_verify.models import (
     Chunk,
+    ClaimSentenceScore,
+    ClaimVerificationConfig,
     SentenceScore,
     StepResult,
     StreamingResult,
@@ -125,12 +128,12 @@ def _build_context_units(
     is_span_unit: list[bool] = []
     for chunk_idx, chunk in enumerate(chunk_texts):
         sub = split_sentences(chunk) or [chunk]
+        char_end = 0
         for unit in sub:
-            char_start = chunk.find(unit)
-            if char_start == -1:
-                char_start = 0
+            char_start = chunk.index(unit, char_end)
+            char_end = char_start + len(unit)
             units.append(unit)
-            locations.append((chunk_idx, char_start, char_start + len(unit)))
+            locations.append((chunk_idx, char_start, char_end))
             is_span_unit.append(True)
         if len(sub) > 1:
             units.append(chunk)
@@ -242,6 +245,7 @@ def verify_step(
     threshold: float = 0.7,
     *,
     nli_model: str = "cross-encoder/nli-deberta-v3-base",
+    claim_config: ClaimVerificationConfig | None = None,
 ) -> StepResult:
     """Verify a single claim against evidence for multi-step agents.
 
@@ -267,6 +271,7 @@ def verify_step(
         context=evidence,
         nli_model=nli_model,
         trust_threshold=threshold,
+        claim_config=claim_config,
     )
 
     return StepResult(
@@ -289,6 +294,7 @@ def verify(
     weights: dict[str, float] | None = None,
     suggest_revisions: bool = False,
     latency_budget_ms: int | None = None,
+    claim_config: ClaimVerificationConfig | None = None,
 ) -> VerificationResult:
     """Verify an LLM answer against retrieved context chunks.
 
@@ -313,6 +319,14 @@ def verify(
     Returns:
         VerificationResult with per-sentence scores and overall assessment.
     """
+    if claim_config is not None:
+        return verify_claims(
+            question, answer, [Chunk.from_input(chunk).content for chunk in context],
+            config=claim_config, nli_model=nli_model, llm_client=llm_client,
+            suggest_revisions=suggest_revisions, use_llm_judge=use_llm_judge,
+            latency_budget_ms=latency_budget_ms,
+        )
+
     start_time = time.time()
 
     # Normalize context to list of Chunk objects
@@ -485,6 +499,7 @@ async def verify_async(
     weights: dict[str, float] | None = None,
     suggest_revisions: bool = False,
     latency_budget_ms: int | None = None,
+    claim_config: ClaimVerificationConfig | None = None,
 ) -> VerificationResult:
     """Async version of verify().
 
@@ -497,6 +512,14 @@ async def verify_async(
     Returns:
         Same as verify().
     """
+    if claim_config is not None:
+        return await asyncio.to_thread(
+            verify_claims, question, answer, [Chunk.from_input(chunk).content for chunk in context],
+            config=claim_config, nli_model=nli_model, llm_client=llm_client,
+            suggest_revisions=suggest_revisions, use_llm_judge=use_llm_judge,
+            latency_budget_ms=latency_budget_ms,
+        )
+
     start_time = time.time()
 
     # Normalize context
@@ -674,6 +697,7 @@ def verify_batch(
     weights: dict[str, float] | None = None,
     suggest_revisions: bool = False,
     batch_size: int = 32,
+    claim_config: ClaimVerificationConfig | None = None,
 ) -> list[VerificationResult]:
     """Verify multiple question-answer pairs in batch.
 
@@ -712,6 +736,19 @@ def verify_batch(
                 contexts_list = contexts
         else:
             contexts_list = [contexts] * len(questions_list)
+
+    if claim_config is not None:
+        return [
+            verify_claims(
+                question, answer, [Chunk.from_input(chunk).content for chunk in context],
+                config=claim_config, nli_model=nli_model, llm_client=llm_client,
+                suggest_revisions=suggest_revisions, use_llm_judge=use_llm_judge,
+                batch_size=batch_size,
+            )
+            for question, answer, context in zip(
+                questions_list, answers_list, contexts_list, strict=True
+            )
+        ]
 
     all_results: list[VerificationResult] = []
 
@@ -857,6 +894,7 @@ async def verify_batch_async(
     weights: dict[str, float] | None = None,
     suggest_revisions: bool = False,
     batch_size: int = 32,
+    claim_config: ClaimVerificationConfig | None = None,
 ) -> list[VerificationResult]:
     """Async version of verify_batch().
 
@@ -884,6 +922,14 @@ async def verify_batch_async(
                 contexts_list = contexts
         else:
             contexts_list = [contexts] * len(questions_list)
+
+    if claim_config is not None:
+        return await asyncio.to_thread(
+            verify_batch, questions, answers, contexts, nli_model=nli_model,
+            use_llm_judge=use_llm_judge, llm_client=llm_client,
+            suggest_revisions=suggest_revisions, batch_size=batch_size,
+            claim_config=claim_config,
+        )
 
     all_results: list[VerificationResult] = []
 
@@ -1062,6 +1108,7 @@ def verified_completion(
     api_key: str | None = None,
     nli_model: str = "cross-encoder/nli-deberta-v3-base",
     trust_threshold: float = 0.70,
+    claim_config: ClaimVerificationConfig | None = None,
     **kwargs: Any,
 ) -> VerificationResult:
     """Generate an LLM completion and verify it against context.
@@ -1115,6 +1162,7 @@ Answer:"""
         context=context,
         nli_model=nli_model,
         trust_threshold=trust_threshold,
+        claim_config=claim_config,
     )
 
 
@@ -1126,6 +1174,7 @@ async def verify_stream(
     nli_model: str = "cross-encoder/nli-deberta-v3-base",
     trust_threshold: float = 0.70,
     weights: dict[str, float] | None = None,
+    claim_config: ClaimVerificationConfig | None = None,
 ) -> AsyncIterator[StreamingResult]:
     """Verify a streaming LLM answer incrementally, sentence-by-sentence.
 
@@ -1154,6 +1203,13 @@ async def verify_stream(
 
     sentence_scores: list[SentenceScore] = []
     idx = 0
+
+    if claim_config is not None:
+        async for snapshot in _verify_claim_stream(
+            question, answer_stream, chunk_texts, nli_model, claim_config
+        ):
+            yield snapshot
+        return
 
     async for sentence in sentence_buffer(answer_stream):
         # Ground each completed sentence with the same per-unit + whole-chunk
@@ -1229,5 +1285,78 @@ async def verify_stream(
             "num_sentences": len(sentence_scores),
             "latency_ms": round(latency_ms, 1),
             "verification_passed": passed,
+        },
+    )
+
+
+async def _verify_claim_stream(
+    question: str, answer_stream: AsyncIterator[str], chunks: list[str],
+    nli_model: str, config: ClaimVerificationConfig,
+) -> AsyncIterator[StreamingResult]:
+    raw = ""
+    cursor = 0
+    sentences: list[SentenceScore] = []
+    nli_pairs = 0
+    started = time.perf_counter()
+    previous_proposition = ""
+    retrieval_metadata: dict[str, Any] = {}
+    if config.retrieval is not None:
+        retrieval_metadata = {
+            "retrieval_method": config.retrieval.method,
+            "evidence_bundles": 0,
+            "second_stage_pairs": 0,
+            "retrieved_spans": [],
+        }
+
+    async def completed_sentences() -> AsyncIterator[str]:
+        nonlocal raw
+        async for token in answer_stream:
+            raw += token
+            for text in split_sentences(raw[cursor:])[:-1]:
+                yield text
+        yield_tail = split_sentences(raw[cursor:])
+        for text in yield_tail:
+            yield text
+
+    async for text in completed_sentences():
+        start = raw.index(text, cursor)
+        cursor = start + len(text)
+        result = await asyncio.to_thread(
+            verify_claims, question, text, chunks, config=config, nli_model=nli_model,
+            previous_proposition=previous_proposition,
+        )
+        nli_pairs += result.metadata["nli_pairs"]
+        if config.retrieval is not None:
+            for key in ("evidence_bundles", "second_stage_pairs"):
+                retrieval_metadata[key] += result.metadata[key]
+            for record in result.metadata["retrieved_spans"]:
+                retrieval_metadata["retrieved_spans"].append({
+                    **record, "answer_start": record["answer_start"] + start,
+                    "answer_end": record["answer_end"] + start,
+                })
+        for sentence in result.sentences:
+            if isinstance(sentence, ClaimSentenceScore):
+                sentence.index = len(sentences)
+                for claim in sentence.claims:
+                    claim.start += start
+                    claim.end += start
+                    if claim.status != "NON_FACTUAL":
+                        previous_proposition = claim.proposition
+                sentences.append(sentence)
+        snapshot = claim_result(question, raw, sentences, {}, config.answer_risk)
+        yield StreamingResult(
+            trust_score=snapshot.trust_score, sentences=list(sentences), metadata=snapshot.metadata
+        )
+
+    snapshot = claim_result(question, raw, sentences, {}, config.answer_risk)
+    yield StreamingResult(
+        trust_score=snapshot.trust_score, sentences=sentences, is_final=True,
+        metadata={
+            "verification_passed": snapshot.verification_passed,
+            "verification_mode": "hybrid_evidence" if config.retrieval else "atomic_claims",
+            "nli_pairs": nli_pairs,
+            **snapshot.metadata,
+            **retrieval_metadata,
+            "latency_ms": (time.perf_counter() - started) * 1000,
         },
     )

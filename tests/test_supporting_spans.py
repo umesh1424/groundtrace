@@ -20,6 +20,16 @@ CHUNK_1 = "Photosynthesis occurs in plant cells."
 _NLI_SCORES = [(0.9, 0.0), (0.1, 0.0), (0.1, 0.0), (0.85, 0.0)]
 
 
+def test_repeated_evidence_sentences_have_distinct_offsets():
+    chunk = f"  {CHUNK_0}\n{CHUNK_0}  "
+    with patch("athena_verify.core.batch_compute_nli", return_value=[(0.9, 0.0)] * 3):
+        result = verify(question="", answer=CHUNK_0, context=[chunk])
+
+    spans = result.sentences[0].supporting_spans
+    assert [span.start for span in spans] == [2, 3 + len(CHUNK_0)]
+    assert all(chunk[span.start : span.end] == span.text == CHUNK_0 for span in spans)
+
+
 @pytest.fixture()
 def _mock_nli():
     with patch("athena_verify.core.batch_compute_nli", return_value=_NLI_SCORES):

@@ -1,0 +1,187 @@
+[
+  {
+    "id": "paraphrase",
+    "question": "Did the committee delay the decision?",
+    "claim": "The committee postponed its decision.",
+    "chunks": [
+      "The committee met to review the agenda.",
+      "A final ruling was deferred until the next sitting.",
+      "The committee rejected the previous proposal.",
+      "A different board postponed a hearing.",
+      "The decision was published in the archive."
+    ],
+    "gold_chunks": [
+      1
+    ]
+  },
+  {
+    "id": "amount",
+    "question": "What is the liability limit per incident?",
+    "claim": "The liability cap is $5 million per incident.",
+    "chunks": [
+      "The annual coverage limit is $5 million.",
+      "The per-incident liability cap is $2 million.",
+      "A $5 million bond was posted.",
+      "Claims may be filed per incident.",
+      "The policy includes legal fees."
+    ],
+    "gold_chunks": [
+      1
+    ]
+  },
+  {
+    "id": "two-hop",
+    "question": "Where is the company that makes Solis panels based?",
+    "claim": "The company that makes Solis panels is based in Porto.",
+    "chunks": [
+      "Solis panels are manufactured by Northstar Solar.",
+      "Northstar Solar is headquartered in Porto.",
+      "A distributor of Solis panels operates in Madrid.",
+      "Porto has several solar installers.",
+      "Sunbeam Solar is headquartered in Lisbon."
+    ],
+    "gold_chunks": [
+      0,
+      1
+    ]
+  },
+  {
+    "id": "dates",
+    "question": "Did the vote precede the hearing?",
+    "claim": "The vote happened before the hearing.",
+    "chunks": [
+      "The vote was held on June 20, 2021.",
+      "The hearing took place on June 12, 2021.",
+      "Minutes covered the hearing and vote.",
+      "The previous year's vote preceded its hearing.",
+      "A hearing was postponed during May."
+    ],
+    "gold_chunks": [
+      0,
+      1
+    ]
+  },
+  {
+    "id": "acronym",
+    "question": "Which authority manages the tram?",
+    "claim": "The MTA manages the tram.",
+    "chunks": [
+      "Metro Transit Authority (MTA) was established in 1992.",
+      "The Metro Transit Authority operates the city tram network.",
+      "The MTA oversees timber sales in a different jurisdiction.",
+      "A regional rail company manages the bus service.",
+      "The tram fleet was expanded in 2020."
+    ],
+    "gold_chunks": [
+      0,
+      1
+    ]
+  },
+  {
+    "id": "unit",
+    "question": "How far away is the station?",
+    "claim": "The station is two kilometers away.",
+    "chunks": [
+      "The station is located 2,000 meters from the main gate.",
+      "A second station is two miles away.",
+      "Tickets cost two dollars at the station.",
+      "The gate was opened yesterday.",
+      "The route passes a park."
+    ],
+    "gold_chunks": [
+      0
+    ]
+  },
+  {
+    "id": "scope",
+    "question": "How many people may occupy the hall?",
+    "claim": "The hall can hold 300 people.",
+    "chunks": [
+      "The outdoor plaza holds 300 people.",
+      "The hall's occupancy is limited to 120 people.",
+      "The hall is 300 square meters.",
+      "Seating in the hall is movable.",
+      "The lobby can hold 50 people."
+    ],
+    "gold_chunks": [
+      1
+    ]
+  },
+  {
+    "id": "alias",
+    "question": "How many terms did the mayor serve?",
+    "claim": "Nora Bell served two terms.",
+    "chunks": [
+      "Nora Bell, also known as Nora Cruz, was elected mayor.",
+      "Nora Cruz held the mayor's office for two consecutive terms.",
+      "A predecessor was mayor for three terms.",
+      "Two council members supported Nora Bell.",
+      "The mayor served on a statewide committee."
+    ],
+    "gold_chunks": [
+      0,
+      1
+    ]
+  },
+  {
+    "id": "conflict",
+    "question": "What was the opening date?",
+    "claim": "The library opened on March 5, 2019.",
+    "chunks": [
+      "The library's official register lists its opening as March 5, 2019.",
+      "A contemporary newspaper reports that the library opened on March 8, 2019.",
+      "The library was renovated in 2019.",
+      "March 5 was the opening date of a branch office.",
+      "The library has five floors."
+    ],
+    "gold_chunks": [
+      0,
+      1
+    ]
+  },
+  {
+    "id": "comparison",
+    "question": "Which animal is heavier?",
+    "claim": "The otter weighs more than the beaver.",
+    "chunks": [
+      "Adult river otters generally weigh less than adult beavers.",
+      "A beaver built a dam near an otter den.",
+      "The article compares otter and beaver habitats.",
+      "Beavers can weigh up to 30 kilograms.",
+      "Otters are predators."
+    ],
+    "gold_chunks": [
+      0
+    ]
+  },
+  {
+    "id": "semantic",
+    "question": "Was the device recalled?",
+    "claim": "The manufacturer recalled the device.",
+    "chunks": [
+      "The company withdrew the product from the market because of a defect.",
+      "The device had passed an early recall simulation.",
+      "A competitor recalled its charger.",
+      "The manufacturer issued a firmware patch.",
+      "The device reached stores in May."
+    ],
+    "gold_chunks": [
+      0
+    ]
+  },
+  {
+    "id": "negative",
+    "question": "Did the board authorize the sale?",
+    "claim": "The board authorized the sale.",
+    "chunks": [
+      "The board explicitly withheld approval for the sale.",
+      "The board authorized a valuation.",
+      "Shareholders were notified of a possible sale.",
+      "The sale of equipment was authorized by a different board.",
+      "The board scheduled its next meeting."
+    ],
+    "gold_chunks": [
+      0
+    ]
+  }
+]

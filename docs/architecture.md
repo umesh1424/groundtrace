@@ -1,4 +1,18 @@
-# Architecture
+# GroundTrace architecture
+
+Public verification APIs default to sentence-level verification. Callers can
+pass `ClaimVerificationConfig` to reconstruct atomic propositions from a
+question and answer. An optional retrieval configuration adds lexical or dense
+retrieval, bounded evidence bundles and evidence binding. The optional answer
+risk layer aggregates claim judgments and reports abstention alongside the
+binary outcome. Evidence spans index the original input chunks.
+
+- [Atomic claim verification](claim-verification.md)
+- [Hybrid retrieval](hybrid-evidence.md)
+- [Evidence binding and examples](evidence-binding.md)
+- [Risk calibration and benchmark results](answer-risk.md)
+
+## Default sentence verifier
 
 ```
 Answer → Sentence Splitter → [Sentence₁, Sentence₂, ...]

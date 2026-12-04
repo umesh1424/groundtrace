@@ -19,7 +19,7 @@ from __future__ import annotations
 from typing import Any
 
 from athena_verify import verify
-from athena_verify.models import VerificationResult
+from athena_verify.models import ClaimVerificationConfig, VerificationResult
 
 
 class VerifyingPostprocessor:
@@ -44,9 +44,12 @@ class VerifyingPostprocessor:
         trust_threshold: float = 0.70,
         nli_model: str = "cross-encoder/nli-deberta-v3-base",
         flag_unsupported: bool = True,
+        *,
+        claim_config: ClaimVerificationConfig | None = None,
     ):
         self.trust_threshold = trust_threshold
         self.nli_model = nli_model
+        self.claim_config = claim_config
         self.flag_unsupported = flag_unsupported
         self._last_verification: VerificationResult | None = None
 
@@ -119,6 +122,7 @@ class VerifyingPostprocessor:
             context=context_texts,
             nli_model=self.nli_model,
             trust_threshold=self.trust_threshold,
+            claim_config=self.claim_config,
         )
         self._last_verification = result
 

@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import time
-from typing import Any
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, SerializeAsAny
+
+from athena_verify.risk import AnswerRiskConfig
 
 
 class Chunk(BaseModel):
@@ -79,6 +81,80 @@ class SentenceScore(BaseModel):
     )
 
 
+class EvidenceRetrievalConfig(BaseModel):
+    """Opt-in retrieval, reranking and escalation over caller-supplied evidence."""
+
+    model_config = ConfigDict(frozen=True)
+
+    method: Literal["bm25", "dense", "hybrid"] = "hybrid"
+    embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
+    embedding_revision: str | None = None
+    top_k: int = Field(default=6, ge=1, le=64)
+    contradiction_k: int = Field(default=2, ge=0, le=32)
+    contradiction_anchor_terms: int = Field(default=2, ge=0, le=12)
+    dense_weight: float = Field(default=0.5, ge=0, le=1)
+    max_passage_chars: int = Field(default=480, ge=96, le=4000)
+    max_bundle_chars: int = Field(default=600, ge=96, le=6000)
+    max_bundle_members: int = Field(default=2, ge=2, le=3)
+    max_bundles: int = Field(default=2, ge=0, le=8)
+    second_stage_model: str | None = None
+    second_stage_candidates: int = Field(default=2, ge=1, le=8)
+    max_citations: int = Field(default=3, ge=1, le=16)
+    cache_embeddings: bool = True
+    contextual_reconstruction: bool = True
+    use_entity_aliases: bool = True
+    extended_consistency: bool = True
+    require_evidence_binding: bool = False
+
+
+class ClaimVerificationConfig(BaseModel):
+    """Opt-in settings for local claim-level verification."""
+
+    model_config = ConfigDict(frozen=True)
+
+    support_threshold: float = Field(default=0.72, gt=0.5, le=1)
+    contradiction_threshold: float = Field(default=0.90, gt=0.5, le=1)
+    question_reconstruction: bool = True
+    split_compounds: bool = True
+    consistency_checks: bool = True
+    retrieval: EvidenceRetrievalConfig | None = None
+    answer_risk: AnswerRiskConfig | None = None
+
+
+ClaimStatus = Literal["SUPPORTED", "CONTRADICTED", "INSUFFICIENT_EVIDENCE", "NON_FACTUAL"]
+
+
+class ClaimScore(BaseModel):
+    """Verdict and evidence for a proposition derived from an answer span."""
+
+    text: str
+    proposition: str
+    start: int
+    end: int
+    status: ClaimStatus
+    entailment: float
+    contradiction: float | None
+    conflict: bool = False
+    supporting_spans: list[SupportingSpan] = Field(default_factory=list)
+    contradicting_spans: list[SupportingSpan] = Field(default_factory=list)
+    consistency_findings: list[str] = Field(default_factory=list)
+
+
+class ClaimSentenceScore(SentenceScore):
+    """Existing sentence summary with additional claim-level details."""
+
+    claims: list[ClaimScore]
+
+
+def _load_claim_sentence(value: Any) -> Any:
+    if isinstance(value, dict) and "claims" in value:
+        return ClaimSentenceScore.model_validate(value)
+    return value
+
+
+ClaimAwareSentence = Annotated[SerializeAsAny[SentenceScore], BeforeValidator(_load_claim_sentence)]
+
+
 class StreamingResult(BaseModel):
     """Incremental verification result yielded by verify_stream().
 
@@ -92,7 +168,7 @@ class StreamingResult(BaseModel):
         le=1.0,
         description="Running trust score (updated with each sentence)",
     )
-    sentences: list[SentenceScore] = Field(
+    sentences: list[ClaimAwareSentence] = Field(
         default_factory=list,
         description="Sentences verified so far (grows incrementally)",
     )
@@ -130,7 +206,7 @@ class StepResult(BaseModel):
     action: str = Field(
         description="Agent action: 'continue' if passed, 'halt' if not",
     )
-    sentences: list[SentenceScore] = Field(
+    sentences: list[ClaimAwareSentence] = Field(
         default_factory=list,
         description="Per-sentence verification details",
     )
@@ -146,12 +222,12 @@ class VerificationResult(BaseModel):
         le=1.0,
         description="Overall calibrated trust score (0.0-1.0)",
     )
-    sentences: list[SentenceScore] = Field(description="Per-sentence verification scores")
-    unsupported: list[SentenceScore] = Field(
+    sentences: list[ClaimAwareSentence] = Field(description="Per-sentence verification scores")
+    unsupported: list[ClaimAwareSentence] = Field(
         default_factory=list,
         description="Sentences that failed verification",
     )
-    supported: list[SentenceScore] = Field(
+    supported: list[ClaimAwareSentence] = Field(
         default_factory=list,
         description="Sentences that passed verification",
     )

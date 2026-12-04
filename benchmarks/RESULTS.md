@@ -1,6 +1,11 @@
-# Benchmark Results
+# Historical Benchmark Results
 
-All results are **real, reproducible, and measured on this codebase**. No projections, no estimates.
+This page records previously reported results. The historical HaluEval split
+and decision threshold could not be recovered from this checkout. The current
+[QA baseline protocol](BASELINE_PROTOCOL.md) defines the reproducible evaluation.
+The [Phase 6 evaluation guide](../docs/evidence-binding.md) describes the
+matched comparison and held-out gate. The [Phase 6 results](PHASE6_RESULTS.md)
+record the pilot metrics and release decision.
 
 ## Hardware
 

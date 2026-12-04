@@ -1,6 +1,6 @@
-# athena-verify
+# GroundTrace
 
-**Open-source runtime guardrail that catches RAG hallucinations sentence-by-sentence — with per-claim source spans that show exactly which chunk supported (or didn't support) each sentence.**
+GroundTrace checks whether generated answers are grounded in supplied evidence and returns the source spans behind its judgments. The legacy sentence verifier is the default. Claim verification, hybrid retrieval, evidence binding, and risk calibration are opt-in.
 
 ```python
 from athena_verify import verify
@@ -8,7 +8,7 @@ from athena_verify import verify
 result = verify(
     question="What is the indemnification cap?",
     answer="The cap is $1M per incident, with a $5M annual aggregate.",
-    context=retrieved_chunks,
+    context=["The cap is $1M per incident and $5M annually."],
 )
 
 for s in result.sentences:
@@ -22,7 +22,7 @@ No document ingestion. No chunking. No agents. No database. Works identically on
 
 ![Python 3.12](https://img.shields.io/badge/python-3.12-blue?logo=python&logoColor=white)
 ![License MIT](https://img.shields.io/badge/license-MIT-green)
-![Version](https://img.shields.io/badge/version-0.1.0-orange)
+![Version](https://img.shields.io/badge/version-0.1.0a0-orange)
 
 ## Stop hallucinations before they cascade
 
@@ -70,22 +70,20 @@ Run it yourself: [`examples/agent_circuit_breaker.py`](examples/agent_circuit_br
     └─ verification_passed: bool
 ```
 
-**Two modes:**
-- **NLI-only** (default): ~20ms per sentence, catches fabricated claims, out-of-context info, number swaps, and negation flips
-- **NLI + LLM judge**: escalate borderline cases to a local LLM for additional verification when accuracy is critical
+The verifier runs local NLI by default. Configure an optional judge to review
+uncertain cases. The latency budget controls escalation eligibility. End-to-end
+latency depends on the model, hardware, and evidence length.
 
-**Hard latency budget** — the first open-source verifier with an explicit `latency_budget_ms` knob:
-
-```python
-verify(..., latency_budget_ms=50)   # pure NLI+lexical only — voice AI / agent fast-path
-verify(..., latency_budget_ms=500)  # escalate borderline cases if budget allows
-verify(..., latency_budget_ms=None) # always escalate (default)
-```
+See the [architecture](docs/architecture.md) and the
+[installation and evidence-binding guide](docs/evidence-binding.md).
 
 ## Install
 
+GroundTrace is distributed as `athena-verify`. Import it as `athena_verify`
+and use `athena-verify` on the command line.
+
 ```bash
-pip install athena-verify
+python -m pip install --pre athena-verify
 ```
 
 The NLI model (DeBERTa-v3, ~1.2 GB) downloads automatically on first use.
@@ -93,44 +91,36 @@ The NLI model (DeBERTa-v3, ~1.2 GB) downloads automatically on first use.
 For LLM-judge support (optional, local models via LM Studio or API):
 
 ```bash
-pip install "athena-verify[all]"
+python -m pip install --pre "athena-verify[llm]"
 ```
 
 ## Benchmarks
 
-![athena-verify measured improvements](assets/benchmarks.png)
+The [QA baseline protocol](benchmarks/BASELINE_PROTOCOL.md) documents the pinned
+datasets and answer-level metrics used by the current runners. On 500 held-out
+HaluEval QA answers under this protocol, the unchanged verifier reached **79.2%
+hallucination recall**, **49.3% precision**, and an **81.6% false-positive rate**.
+These results establish a new baseline. The historical 56% recall used an
+unavailable split and threshold configuration. See the
+[development error audit](benchmarks/DEVELOPMENT_AUDIT.md) for observed failures.
 
-Athena is **zero-shot** — it is not trained or tuned on any hallucination benchmark. Every number below is reproducible from `benchmarks/`.
+An [opt-in claim verifier](docs/claim-verification.md) checks individual
+assertions and uses the question to interpret short answers. The default
+sentence-level verifier remains available for existing callers and comparisons.
+The [hybrid evidence engine](docs/hybrid-evidence.md) adds lexical and semantic
+retrieval, multi-passage checks, and optional escalation for uncertain claims.
+The [answer-risk layer](docs/answer-risk.md) adds configurable aggregation,
+confidence calibration, and abstention for claim-based verification.
 
-### Real-world (RAGTruth QA + HaluEval QA, zero-shot)
+The Phase 5 held-out comparison measured HaluEval recall of **71.6%** and FPR of
+**33.6%** for the experimental candidate. On the separate 120-answer RAGTruth
+test it measured **45.2%** recall and **53.9%** FPR. The Phase 6 validation pilots
+also missed the recall gate. See the [Phase 5 evaluation](docs/answer-risk.md)
+and [Phase 6 report](benchmarks/PHASE6_RESULTS.md) for complete results and limitations.
 
-| Benchmark | Metric | athena (zero-shot, local, ~25 ms) | Reference |
-|---|---|---|---|
-| **RAGTruth QA** | balanced accuracy | **0.71** | LettuceDetect 0.70 *F1*, but **fine-tuned on RAGTruth** |
-| **HaluEval QA** | accuracy | **0.69** | GPT-3.5 ≈ 0.62 · GPT-4 ≈ 0.85 (prompted, API) |
-
-Measured on the RAGTruth QA test split (900 responses) and a held-out HaluEval QA split (500), with the decision threshold tuned on a **disjoint** split. Athena sits in the GPT-3.5–GPT-4-prompted range while running fully local, offline, and ~100× faster — with **zero training**. LettuceDetect's higher *response-level F1* comes from fine-tuning on RAGTruth's own training set, so it is domain-specific; athena works the same on any corpus. (On RAGTruth's imbalanced, 18%-positive response-level **F1**, athena scores ~0.47 — F1 is heavily suppressed by class imbalance, which is why balanced accuracy is the fair metric here.) Full methodology and per-class numbers: [`benchmarks/RESULTS.md`](benchmarks/RESULTS.md).
-
-### Hallucination Detection (NLI-only, synthetic, nli-deberta-v3-base)
-
-Each row is the per-category F1 for *catching hallucinations*. The faithful-text
-row is intentionally excluded here — it contains no hallucinations, so its F1 is
-undefined; we report its false-positive rate separately below, which is the
-number that actually matters for clean text.
-
-| Category | Precision | Recall | **F1** |
-|----------|-----------|--------|--------|
-| **Fabricated claims** | 100% | 96% | **97.9%** ✓ |
-| **Out-of-context** | 100% | 97% | **98.3%** ✓ |
-| **Subtle contradictions** | 100% | 97% | **98.3%** ✓ |
-| **Partial support** | 95% | 91% | **93.0%** |
-| **Number substitutions** | 82% | 96% | **88.5%** |
-| **Overall** | 95% | 96% | **95.0%** (synthetic) |
-
-**False-positive rate on faithful text: 4.6%** (4 of 87 genuinely-supported
-sentences flagged) on the base model, **3.4%** on the large model — down from 17%
-before calibration. Latency: **p50 22.5 ms, p95 34.5 ms** per verification on the
-base model. Numbers are reproducible with `python benchmarks/run_full_eval.py`.
+This release is alpha software. Use the judgments as review signals, especially
+for long responses, ambiguous evidence, and high-impact decisions. See the
+[release notes](docs/phase6-release-notes.md).
 
 ### How false positives are kept low
 

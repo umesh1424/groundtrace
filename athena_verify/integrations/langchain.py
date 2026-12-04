@@ -24,7 +24,7 @@ from __future__ import annotations
 from typing import Any
 
 from athena_verify import verify
-from athena_verify.models import VerificationResult
+from athena_verify.models import ClaimVerificationConfig, VerificationResult
 
 
 class VerifyingLLM:
@@ -65,10 +65,13 @@ class VerifyingLLM:
         on_unsupported: str = "flag",
         retriever: Any | None = None,
         max_retries: int = 2,
+        *,
+        claim_config: ClaimVerificationConfig | None = None,
     ):
         self.llm = llm
         self.trust_threshold = trust_threshold
         self.nli_model = nli_model
+        self.claim_config = claim_config
         self.on_unsupported = on_unsupported
         self.retriever = retriever
         self.max_retries = max_retries
@@ -128,6 +131,7 @@ class VerifyingLLM:
                     context=context_list,
                     nli_model=self.nli_model,
                     trust_threshold=self.trust_threshold,
+                    claim_config=self.claim_config,
                 )
                 self._last_verification = result
                 self._retry_count = attempt
@@ -199,6 +203,7 @@ class VerifyingLLM:
                 context=context,
                 nli_model=self.nli_model,
                 trust_threshold=self.trust_threshold,
+                claim_config=self.claim_config,
             )
             self._last_verification = result
 

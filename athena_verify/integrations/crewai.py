@@ -6,6 +6,7 @@ Provides a CrewAI tool for verifying claims in agent workflows.
 from __future__ import annotations
 
 from athena_verify.core import verify_step
+from athena_verify.models import ClaimVerificationConfig
 
 try:
     from crewai.tools import BaseTool
@@ -30,6 +31,7 @@ class AthenaVerifyTool(BaseTool):  # type: ignore[misc]
     )
     threshold: float = 0.7
     nli_model: str = "cross-encoder/nli-deberta-v3-base"
+    claim_config: ClaimVerificationConfig | None = None
 
     def _run(self, claim: str, evidence: str) -> str:
         """Verify the claim against evidence.
@@ -49,6 +51,7 @@ class AthenaVerifyTool(BaseTool):  # type: ignore[misc]
             evidence=evidence,
             threshold=self.threshold,
             nli_model=self.nli_model,
+            claim_config=self.claim_config,
         )
         return (
             f"passed={result.passed}, trust_score={result.trust_score:.3f}, "
